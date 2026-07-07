@@ -1,0 +1,5 @@
+0 plastico
+1 vidrio
+2 metal
+3 papel
+4 organico

@@ -1,0 +1,891 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Clasificador de residuos</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: Arial, Helvetica, sans-serif;
+        line-height: 1.5;
+        color: #18211b;
+        background: #eef3f0;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+      }
+
+      main {
+        width: min(1180px, calc(100% - 32px));
+        margin: 0 auto;
+        padding: 32px 0;
+      }
+
+      header {
+        display: flex;
+        justify-content: space-between;
+        gap: 24px;
+        align-items: end;
+        margin-bottom: 24px;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: clamp(2rem, 5vw, 3.4rem);
+        line-height: 1.05;
+      }
+
+      h2,
+      p {
+        margin: 0;
+      }
+
+      .classes {
+        color: #536057;
+      }
+
+      .threshold {
+        min-width: 168px;
+        padding: 12px 14px;
+        border: 1px solid #bfd1c4;
+        border-radius: 8px;
+        background: #ffffff;
+        text-align: right;
+      }
+
+      .threshold strong {
+        display: block;
+        font-size: 1.75rem;
+        line-height: 1;
+      }
+
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.75fr);
+        gap: 18px;
+        align-items: start;
+      }
+
+      .panel {
+        background: #ffffff;
+        border: 1px solid #d5ded7;
+        border-radius: 8px;
+        padding: 18px;
+      }
+
+      .camera-shell {
+        display: grid;
+        gap: 16px;
+      }
+
+      .viewer {
+        position: relative;
+        overflow: hidden;
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        border-radius: 8px;
+        background: #18211b;
+      }
+
+      video {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transform: scaleX(-1);
+      }
+
+      .viewer-overlay {
+        position: absolute;
+        inset: 16.666%;
+        border: 2px dashed rgba(255, 255, 255, 0.78);
+        border-radius: 8px;
+        pointer-events: none;
+      }
+
+      .status-line {
+        position: absolute;
+        left: 14px;
+        right: 14px;
+        bottom: 14px;
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        align-items: center;
+        padding: 10px 12px;
+        border-radius: 8px;
+        color: #ffffff;
+        background: rgba(18, 30, 23, 0.82);
+      }
+
+      .dot {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 8px;
+        border-radius: 50%;
+        background: #9aa39c;
+      }
+
+      .dot.active {
+        background: #32d36b;
+      }
+
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .settings {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .setting {
+        display: grid;
+        gap: 6px;
+      }
+
+      .setting input {
+        width: 100%;
+        min-height: 40px;
+        padding: 8px 10px;
+        border: 1px solid #bfd1c4;
+        border-radius: 8px;
+        background: #ffffff;
+        color: #18211b;
+        font: inherit;
+      }
+
+      .mode-tabs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      button {
+        min-height: 44px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 8px;
+        color: #ffffff;
+        background: #256b3a;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      button.secondary {
+        color: #203526;
+        background: #dfe8e1;
+      }
+
+      button.mode-button {
+        color: #203526;
+        background: #eef3f0;
+        border: 1px solid #bfd1c4;
+      }
+
+      button.mode-button.active {
+        color: #ffffff;
+        background: #256b3a;
+        border-color: #256b3a;
+      }
+
+      button.danger {
+        background: #914534;
+      }
+
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+      }
+
+      .winner {
+        display: grid;
+        gap: 10px;
+        min-height: 148px;
+        padding: 18px;
+        border: 1px solid #bfd1c4;
+        border-radius: 8px;
+        background: #f7faf8;
+      }
+
+      .winner.ready {
+        border-color: #71bf7b;
+        background: #edf9ef;
+      }
+
+      .winner-label {
+        color: #536057;
+        font-weight: 700;
+        text-transform: uppercase;
+        font-size: 0.78rem;
+      }
+
+      .winner-class {
+        font-size: clamp(2rem, 5vw, 3rem);
+        line-height: 1;
+        font-weight: 800;
+      }
+
+      .winner-score {
+        color: #2b5d37;
+        font-size: 1.15rem;
+        font-weight: 700;
+      }
+
+      .container-card {
+        display: none;
+        gap: 10px;
+        margin-top: 16px;
+        padding: 16px;
+        border: 1px solid #d5ded7;
+        border-radius: 8px;
+        background: #f8faf8;
+      }
+
+      .container-card.visible {
+        display: grid;
+      }
+
+      .container-card img {
+        display: block;
+        width: min(100%, 260px);
+        max-height: 240px;
+        object-fit: contain;
+        justify-self: center;
+      }
+
+      .container-card strong {
+        text-align: center;
+      }
+
+      .scores {
+        display: grid;
+        gap: 12px;
+        margin-top: 16px;
+      }
+
+      .score-row {
+        display: grid;
+        grid-template-columns: 96px minmax(0, 1fr) 70px;
+        gap: 10px;
+        align-items: center;
+      }
+
+      .bar {
+        overflow: hidden;
+        height: 14px;
+        border-radius: 999px;
+        background: #e5ece6;
+      }
+
+      .bar span {
+        display: block;
+        width: 0;
+        height: 100%;
+        border-radius: inherit;
+        background: #2f8a49;
+        transition: width 180ms ease;
+      }
+
+      .score-value {
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+      }
+
+      form {
+        display: grid;
+        gap: 14px;
+        margin-top: 24px;
+      }
+
+      label {
+        font-weight: 700;
+      }
+
+      input[type="file"] {
+        width: 100%;
+        padding: 14px;
+        border: 1px dashed #8ea28b;
+        border-radius: 8px;
+        background: #f8faf8;
+      }
+
+      .message {
+        margin-top: 16px;
+        padding: 14px 16px;
+        border-radius: 8px;
+      }
+
+      .error {
+        color: #6d1515;
+        background: #fde8e8;
+        border: 1px solid #f5b7b7;
+      }
+
+      .upload-result {
+        margin-top: 18px;
+        padding: 16px;
+        border-radius: 8px;
+        background: #edf8ef;
+        border: 1px solid #b8d8bd;
+      }
+
+      canvas {
+        display: none;
+      }
+
+      @media (max-width: 860px) {
+        header {
+          display: grid;
+          align-items: start;
+        }
+
+        .threshold {
+          text-align: left;
+        }
+
+        .layout {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 560px) {
+        main {
+          width: min(100% - 20px, 1180px);
+          padding: 22px 0;
+        }
+
+        .panel {
+          padding: 14px;
+        }
+
+        .controls,
+        .mode-tabs,
+        .settings,
+        button {
+          width: 100%;
+        }
+
+        .settings {
+          grid-template-columns: 1fr;
+        }
+
+        .score-row {
+          grid-template-columns: 82px minmax(0, 1fr) 62px;
+          gap: 8px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>Clasificador de residuos</h1>
+          <p>Elige un modo de trabajo y acerca un residuo a la camara.</p>
+          <p class="classes">
+            Clases:
+            {% for label in labels %}
+              {{ "orgánico" if label == "organico" else label }}{{ ", " if not loop.last else "" }}
+            {% endfor %}
+          </p>
+        </div>
+        <div class="threshold">
+          <span>Umbral ganador</span>
+          <strong>{{ winner_threshold }}%</strong>
+        </div>
+      </header>
+
+      <div class="layout">
+        <section class="panel camera-shell">
+          <div class="viewer">
+            <video id="camera" autoplay playsinline muted></video>
+            <div class="viewer-overlay"></div>
+            <div class="status-line">
+              <span><span id="statusDot" class="dot"></span><span id="statusText">Camara apagada</span></span>
+              <span id="attemptText">0 lecturas</span>
+            </div>
+          </div>
+
+          <div class="mode-tabs" aria-label="Modos de clasificacion">
+            <button id="realtimeModeButton" type="button" class="mode-button active">Modo tiempo real</button>
+            <button id="scanModeButton" type="button" class="mode-button">Modo escaneo</button>
+          </div>
+
+          <div id="realtimeControls" class="controls">
+            <button id="realtimeButton" type="button">Iniciar tiempo real</button>
+            <button id="realtimeStopButton" type="button" class="danger" disabled>Detener tiempo real</button>
+          </div>
+
+          <div class="settings">
+            <label class="setting" for="coverageThreshold">
+              Cobertura minima del objeto (%)
+              <input id="coverageThreshold" type="number" min="40" max="90" step="1" value="66">
+            </label>
+            <label class="setting" for="cooldownSeconds">
+              Pausa despues de clasificar (s)
+              <input id="cooldownSeconds" type="number" min="1" max="20" step="1" value="5">
+            </label>
+          </div>
+
+          <div id="scanControls" class="controls" hidden>
+            <button id="startButton" type="button">Activar camara</button>
+            <button id="scanButton" type="button" class="secondary" disabled>Iniciar escaneo</button>
+            <button id="stopButton" type="button" class="danger" disabled>Detener</button>
+            <button id="resetButton" type="button" class="secondary">Reiniciar</button>
+          </div>
+
+          <canvas id="snapshot" width="224" height="224"></canvas>
+        </section>
+
+        <aside class="panel">
+          <div id="winnerBox" class="winner">
+            <span class="winner-label">Resultado en vivo</span>
+            <span id="winnerClass" class="winner-class">Sin lectura</span>
+            <span id="winnerScore" class="winner-score">Esperando camara</span>
+          </div>
+
+          <div id="containerCard" class="container-card">
+            <img id="containerImage" src="" alt="">
+            <strong id="containerText"></strong>
+          </div>
+
+          <div id="scores" class="scores">
+            {% for label in labels %}
+              <div class="score-row" data-label="{{ label }}">
+                <strong>{{ "orgánico" if label == "organico" else label }}</strong>
+                <div class="bar"><span></span></div>
+                <span class="score-value">0.00%</span>
+              </div>
+            {% endfor %}
+          </div>
+
+          <form action="{{ url_for('predict') }}" method="post" enctype="multipart/form-data">
+            <label for="image">Clasificar una imagen manualmente</label>
+            <input id="image" name="image" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp">
+            <button type="submit" class="secondary">Subir imagen</button>
+          </form>
+
+          {% if error %}
+            <div class="message error">{{ error }}</div>
+          {% endif %}
+
+          {% if result %}
+            <div class="upload-result">
+              <p><strong>Clase predicha:</strong> {{ "orgánico" if result.class_name == "organico" else result.class_name }}</p>
+              <p><strong>Confianza:</strong> {{ result.confidence_percent }}</p>
+              <p><strong>{{ result.deposit_message }}</strong></p>
+              {% if result.container_image_url %}
+                <img src="{{ result.container_image_url }}" alt="Contenedor {{ result.container_color }}" style="display:block;width:min(100%,220px);max-height:220px;object-fit:contain;margin:12px auto 0;">
+              {% endif %}
+            </div>
+          {% endif %}
+        </aside>
+      </div>
+    </main>
+
+    <script>
+      const winnerThreshold = {{ winner_threshold }};
+      const video = document.getElementById("camera");
+      const canvas = document.getElementById("snapshot");
+      const context = canvas.getContext("2d");
+      const realtimeModeButton = document.getElementById("realtimeModeButton");
+      const scanModeButton = document.getElementById("scanModeButton");
+      const realtimeControls = document.getElementById("realtimeControls");
+      const scanControls = document.getElementById("scanControls");
+      const realtimeButton = document.getElementById("realtimeButton");
+      const realtimeStopButton = document.getElementById("realtimeStopButton");
+      const coverageThresholdInput = document.getElementById("coverageThreshold");
+      const cooldownSecondsInput = document.getElementById("cooldownSeconds");
+      const startButton = document.getElementById("startButton");
+      const scanButton = document.getElementById("scanButton");
+      const stopButton = document.getElementById("stopButton");
+      const resetButton = document.getElementById("resetButton");
+      const statusDot = document.getElementById("statusDot");
+      const statusText = document.getElementById("statusText");
+      const attemptText = document.getElementById("attemptText");
+      const winnerBox = document.getElementById("winnerBox");
+      const winnerClass = document.getElementById("winnerClass");
+      const winnerScore = document.getElementById("winnerScore");
+      const containerCard = document.getElementById("containerCard");
+      const containerImage = document.getElementById("containerImage");
+      const containerText = document.getElementById("containerText");
+      const scoreRows = Array.from(document.querySelectorAll(".score-row"));
+
+      let stream = null;
+      let scanning = false;
+      let sending = false;
+      let attempts = 0;
+      let scanTimer = null;
+      let autoResetTimer = null;
+      let winnerAnnounced = false;
+      let currentMode = "realtime";
+      let realtimeActive = false;
+
+      function setStatus(text, active = false) {
+        statusText.textContent = text;
+        statusDot.classList.toggle("active", active);
+      }
+
+      function getDisplayClassName(className) {
+        return className === "organico" ? "orgánico" : className;
+      }
+
+      function setControls() {
+        realtimeModeButton.classList.toggle("active", currentMode === "realtime");
+        scanModeButton.classList.toggle("active", currentMode === "scan");
+        realtimeControls.hidden = currentMode !== "realtime";
+        scanControls.hidden = currentMode !== "scan";
+
+        realtimeButton.disabled = currentMode !== "realtime" || realtimeActive || scanning;
+        realtimeStopButton.disabled = currentMode !== "realtime" || (!stream && !realtimeActive && !scanning);
+
+        startButton.disabled = currentMode !== "scan" || Boolean(stream);
+        scanButton.disabled = currentMode !== "scan" || !stream || scanning;
+        stopButton.disabled = currentMode !== "scan" || (!stream && !scanning);
+      }
+
+      function resetScores() {
+        attempts = 0;
+        winnerAnnounced = false;
+        attemptText.textContent = "0 lecturas";
+        winnerBox.classList.remove("ready");
+        winnerClass.textContent = "Sin lectura";
+        winnerScore.textContent = stream ? "Listo para escanear" : "Esperando camara";
+        containerCard.classList.remove("visible");
+        containerImage.removeAttribute("src");
+        containerImage.alt = "";
+        containerText.textContent = "";
+
+        scoreRows.forEach((row) => {
+          row.querySelector(".bar span").style.width = "0%";
+          row.querySelector(".score-value").textContent = "0.00%";
+        });
+      }
+
+      function clearAutoReset() {
+        window.clearTimeout(autoResetTimer);
+        autoResetTimer = null;
+      }
+
+      function getCoverageThreshold() {
+        const value = Number.parseFloat(coverageThresholdInput.value);
+        if (!Number.isFinite(value)) return 66;
+        return Math.max(40, Math.min(90, value));
+      }
+
+      function getCooldownMs() {
+        const value = Number.parseFloat(cooldownSecondsInput.value);
+        if (!Number.isFinite(value)) return 5000;
+        return Math.max(1, Math.min(20, value)) * 1000;
+      }
+
+      function captureFrame() {
+        context.save();
+        context.translate(canvas.width, 0);
+        context.scale(-1, 1);
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        context.restore();
+      }
+
+      function estimateObjectCoverage() {
+        const width = canvas.width;
+        const height = canvas.height;
+        const image = context.getImageData(0, 0, width, height);
+        const data = image.data;
+        const border = Math.max(8, Math.round(Math.min(width, height) * 0.08));
+        const step = 4;
+        let bgR = 0;
+        let bgG = 0;
+        let bgB = 0;
+        let bgCount = 0;
+
+        for (let y = 0; y < height; y += step) {
+          for (let x = 0; x < width; x += step) {
+            const isBorder = x < border || x >= width - border || y < border || y >= height - border;
+            if (!isBorder) continue;
+
+            const index = (y * width + x) * 4;
+            bgR += data[index];
+            bgG += data[index + 1];
+            bgB += data[index + 2];
+            bgCount += 1;
+          }
+        }
+
+        if (bgCount === 0) return 0;
+
+        bgR /= bgCount;
+        bgG /= bgCount;
+        bgB /= bgCount;
+
+        const startX = Math.round(width / 6);
+        const endX = Math.round(width * 5 / 6);
+        const startY = Math.round(height / 6);
+        const endY = Math.round(height * 5 / 6);
+        let occupied = 0;
+        let total = 0;
+
+        for (let y = startY; y < endY; y += 2) {
+          for (let x = startX; x < endX; x += 2) {
+            const index = (y * width + x) * 4;
+            const r = data[index];
+            const g = data[index + 1];
+            const b = data[index + 2];
+            const diff = Math.abs(r - bgR) + Math.abs(g - bgG) + Math.abs(b - bgB);
+            const max = Math.max(r, g, b);
+            const min = Math.min(r, g, b);
+            const saturation = max - min;
+
+            if (diff > 70 || saturation > 42) {
+              occupied += 1;
+            }
+
+            total += 1;
+          }
+        }
+
+        return total === 0 ? 0 : Math.round((occupied / total) * 100);
+      }
+
+      function showContainer(result) {
+        if (!result.container_image_url) return;
+
+        containerImage.src = result.container_image_url;
+        containerImage.alt = `Contenedor ${result.container_color}`;
+        containerText.textContent = result.deposit_message;
+        containerCard.classList.add("visible");
+      }
+
+      function speakWithBrowser(result) {
+        if (!("speechSynthesis" in window)) return;
+
+        const color = result.container_color || "indicado";
+        const utterance = new SpeechSynthesisUtterance(`El residuo es ${getDisplayClassName(result.class_name)}, depositar en el contenedor ${color}`);
+        utterance.lang = "es-ES";
+        utterance.rate = 0.95;
+        utterance.pitch = 1.08;
+
+        const voices = window.speechSynthesis.getVoices();
+        const spanishVoice = voices.find((voice) => {
+          const name = voice.name.toLowerCase();
+          const lang = voice.lang.toLowerCase();
+          return lang.startsWith("es") && (name.includes("google") || name.includes("female") || name.includes("mujer"));
+        }) || voices.find((voice) => voice.lang.toLowerCase().startsWith("es"));
+
+        if (spanishVoice) {
+          utterance.voice = spanishVoice;
+        }
+
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(utterance);
+      }
+
+      async function announceWinner(result) {
+        if (winnerAnnounced) return;
+        winnerAnnounced = true;
+
+        try {
+          const audio = new Audio(result.audio_url);
+          await audio.play();
+        } catch (error) {
+          speakWithBrowser(result);
+        }
+      }
+
+      function scheduleRealtimeRestart() {
+        clearAutoReset();
+        if (!realtimeActive || currentMode !== "realtime") return;
+
+        setStatus("Resultado listo; preparando siguiente residuo", true);
+        autoResetTimer = window.setTimeout(() => {
+          if (!realtimeActive || currentMode !== "realtime" || !stream) return;
+          resetScores();
+          startScanning("Escaneando siguiente residuo", false);
+        }, getCooldownMs());
+      }
+
+      function updateScores(result) {
+        attempts += 1;
+        attemptText.textContent = `${attempts} lectura${attempts === 1 ? "" : "s"}`;
+        winnerClass.textContent = getDisplayClassName(result.class_name);
+        winnerScore.textContent = `${result.confidence_percent} de confianza`;
+
+        result.probabilities.forEach((item) => {
+          const row = scoreRows.find((element) => element.dataset.label === item.class_name);
+          if (!row) return;
+
+          const percent = Math.max(0, Math.min(100, item.confidence * 100));
+          row.querySelector(".bar span").style.width = `${percent}%`;
+          row.querySelector(".score-value").textContent = item.confidence_percent;
+        });
+
+        if (result.confidence * 100 >= winnerThreshold) {
+          winnerBox.classList.add("ready");
+          showContainer(result);
+          setStatus("Clase ganadora encontrada", true);
+          stopScanning(false);
+          announceWinner(result);
+          scheduleRealtimeRestart();
+        }
+      }
+
+      async function startCamera() {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+              facingMode: "environment"
+            },
+            audio: false
+          });
+          video.srcObject = stream;
+          setStatus("Camara activa", true);
+          winnerScore.textContent = "Listo para escanear";
+          return true;
+        } catch (error) {
+          setStatus("No se pudo activar la camara", false);
+          winnerClass.textContent = "Error";
+          winnerScore.textContent = "Revisa permisos del navegador";
+          return false;
+        } finally {
+          setControls();
+        }
+      }
+
+      async function sendFrame() {
+        if (!scanning || sending || video.readyState < 2) return;
+
+        sending = true;
+        captureFrame();
+
+        if (currentMode === "realtime" && realtimeActive) {
+          const coverage = estimateObjectCoverage();
+          const threshold = getCoverageThreshold();
+          attemptText.textContent = `Cobertura: ${coverage}%`;
+
+          if (coverage < threshold) {
+            setStatus(`Acerca el residuo: ${coverage}% / ${threshold}%`, true);
+            sending = false;
+            return;
+          }
+
+          setStatus("Objeto detectado, clasificando", true);
+        }
+
+        const image = canvas.toDataURL("image/jpeg", 0.86);
+
+        try {
+          const response = await fetch("{{ url_for('predict_frame') }}", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ image })
+          });
+
+          const data = await response.json();
+          if (!response.ok) {
+            throw new Error(data.error || "No se pudo clasificar el frame.");
+          }
+
+          updateScores(data);
+        } catch (error) {
+          setStatus(error.message, false);
+        } finally {
+          sending = false;
+        }
+      }
+
+      function startScanning(statusMessage = "Escaneando: acerca un residuo", resetBeforeStart = true) {
+        if (!stream || scanning) return;
+        clearAutoReset();
+        if (resetBeforeStart) resetScores();
+        scanning = true;
+        setControls();
+        setStatus(statusMessage, true);
+        sendFrame();
+        scanTimer = window.setInterval(sendFrame, 700);
+      }
+
+      async function startRealtimeScan() {
+        if (scanning || realtimeActive) return;
+
+        realtimeActive = true;
+        resetScores();
+        if (!stream) {
+          const cameraStarted = await startCamera();
+          if (!cameraStarted) {
+            realtimeActive = false;
+            setControls();
+            return;
+          }
+        }
+
+        startScanning("Tiempo real activo: acerca un residuo");
+      }
+
+      function startManualScan() {
+        if (!stream || scanning) return;
+        startScanning("Escaneo manual activo");
+      }
+
+      function stopScanning(changeStatus = true) {
+        scanning = false;
+        window.clearInterval(scanTimer);
+        scanTimer = null;
+        setControls();
+        if (changeStatus) setStatus(stream ? "Escaneo detenido" : "Camara apagada", Boolean(stream));
+      }
+
+      function stopCamera(changeStatus = true) {
+        clearAutoReset();
+        realtimeActive = false;
+        stopScanning(false);
+        if (stream) {
+          stream.getTracks().forEach((track) => track.stop());
+          stream = null;
+          video.srcObject = null;
+        }
+        if (changeStatus) setStatus("Camara apagada", false);
+        setControls();
+      }
+
+      function selectMode(mode) {
+        if (currentMode === mode) return;
+
+        stopCamera(false);
+        currentMode = mode;
+        resetScores();
+        setStatus(mode === "realtime" ? "Modo tiempo real seleccionado" : "Modo escaneo seleccionado", false);
+        setControls();
+      }
+
+      realtimeModeButton.addEventListener("click", () => selectMode("realtime"));
+      scanModeButton.addEventListener("click", () => selectMode("scan"));
+      realtimeButton.addEventListener("click", startRealtimeScan);
+      realtimeStopButton.addEventListener("click", stopCamera);
+      startButton.addEventListener("click", startCamera);
+      scanButton.addEventListener("click", startManualScan);
+      stopButton.addEventListener("click", () => stopCamera());
+      resetButton.addEventListener("click", () => {
+        clearAutoReset();
+        stopScanning();
+        resetScores();
+      });
+
+      resetScores();
+      setControls();
+    </script>
+  </body>
+</html>

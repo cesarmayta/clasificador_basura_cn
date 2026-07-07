@@ -1,0 +1,6 @@
+flask
+gTTS
+tensorflow
+tf-keras
+pillow
+numpy
