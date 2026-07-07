@@ -1,0 +1,5 @@
+flask
+gTTS
+numpy<2
+pillow
+tflite-runtime

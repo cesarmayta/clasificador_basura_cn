@@ -150,12 +150,22 @@
         gap: 12px;
       }
 
+      .engine-panel {
+        display: grid;
+        gap: 8px;
+        padding: 12px;
+        border: 1px solid #bfd1c4;
+        border-radius: 8px;
+        background: #f8faf8;
+      }
+
       .setting {
         display: grid;
         gap: 6px;
       }
 
-      .setting input {
+      .setting input,
+      .engine-panel select {
         width: 100%;
         min-height: 40px;
         padding: 8px 10px;
@@ -423,6 +433,19 @@
             <button id="scanModeButton" type="button" class="mode-button">Modo escaneo</button>
           </div>
 
+          <div class="engine-panel">
+            {% if app_tflite_only %}
+              <strong>Motor activo: TFLite ligero</strong>
+            {% else %}
+              <label for="engineSelect">Motor de inferencia</label>
+              <select id="engineSelect" name="engine">
+                {% for engine in available_engines %}
+                  <option value="{{ engine.value }}" {% if engine.value == selected_engine %}selected{% endif %}>{{ engine.label }}</option>
+                {% endfor %}
+              </select>
+            {% endif %}
+          </div>
+
           <div id="realtimeControls" class="controls">
             <button id="realtimeButton" type="button">Iniciar tiempo real</button>
             <button id="realtimeStopButton" type="button" class="danger" disabled>Detener tiempo real</button>
@@ -473,6 +496,7 @@
 
           <form action="{{ url_for('predict') }}" method="post" enctype="multipart/form-data">
             <label for="image">Clasificar una imagen manualmente</label>
+            <input id="manualEngine" name="engine" type="hidden" value="{{ selected_engine }}">
             <input id="image" name="image" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp">
             <button type="submit" class="secondary">Subir imagen</button>
           </form>
@@ -485,6 +509,7 @@
             <div class="upload-result">
               <p><strong>Clase predicha:</strong> {{ "orgánico" if result.class_name == "organico" else result.class_name }}</p>
               <p><strong>Confianza:</strong> {{ result.confidence_percent }}</p>
+              <p><strong>Motor:</strong> {{ result.engine_label }}</p>
               <p><strong>{{ result.deposit_message }}</strong></p>
               {% if result.container_image_url %}
                 <img src="{{ result.container_image_url }}" alt="Contenedor {{ result.container_color }}" style="display:block;width:min(100%,220px);max-height:220px;object-fit:contain;margin:12px auto 0;">
@@ -502,6 +527,8 @@
       const context = canvas.getContext("2d");
       const realtimeModeButton = document.getElementById("realtimeModeButton");
       const scanModeButton = document.getElementById("scanModeButton");
+      const engineSelect = document.getElementById("engineSelect");
+      const manualEngine = document.getElementById("manualEngine");
       const realtimeControls = document.getElementById("realtimeControls");
       const scanControls = document.getElementById("scanControls");
       const realtimeButton = document.getElementById("realtimeButton");
@@ -536,6 +563,14 @@
       function setStatus(text, active = false) {
         statusText.textContent = text;
         statusDot.classList.toggle("active", active);
+      }
+
+      function getSelectedEngine() {
+        return engineSelect ? engineSelect.value : "{{ selected_engine }}";
+      }
+
+      function syncManualEngine() {
+        manualEngine.value = getSelectedEngine();
       }
 
       function getDisplayClassName(className) {
@@ -720,7 +755,7 @@
         attempts += 1;
         attemptText.textContent = `${attempts} lectura${attempts === 1 ? "" : "s"}`;
         winnerClass.textContent = getDisplayClassName(result.class_name);
-        winnerScore.textContent = `${result.confidence_percent} de confianza`;
+        winnerScore.textContent = `${result.confidence_percent} de confianza · ${result.engine_label}`;
 
         result.probabilities.forEach((item) => {
           const row = scoreRows.find((element) => element.dataset.label === item.class_name);
@@ -791,7 +826,7 @@
           const response = await fetch("{{ url_for('predict_frame') }}", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ image })
+            body: JSON.stringify({ image, engine: getSelectedEngine() })
           });
 
           const data = await response.json();
@@ -873,6 +908,13 @@
 
       realtimeModeButton.addEventListener("click", () => selectMode("realtime"));
       scanModeButton.addEventListener("click", () => selectMode("scan"));
+      if (engineSelect) {
+        engineSelect.addEventListener("change", () => {
+          syncManualEngine();
+          resetScores();
+          setStatus(`Motor seleccionado: ${engineSelect.options[engineSelect.selectedIndex].text}`, false);
+        });
+      }
       realtimeButton.addEventListener("click", startRealtimeScan);
       realtimeStopButton.addEventListener("click", stopCamera);
       startButton.addEventListener("click", startCamera);
@@ -885,6 +927,7 @@
       });
 
       resetScores();
+      syncManualEngine();
       setControls();
     </script>
   </body>
